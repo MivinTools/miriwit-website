@@ -157,7 +157,7 @@ footer { margin: 0; }
 #pecah { position: absolute; z-index: 20; overflow: hidden; background: #fff; }
 #pecah canvas, #pecah .tulisan, #pecah .logo-pecah { position: absolute; pointer-events: none; }
 #pecah .retak { left: 0; top: 0; width: 100%; height: 100%; }
-#pecah .logo-pecah { left: 0; top: 0; transform-origin: 50% 50%; will-change: transform, opacity; }
+#pecah .logo-pecah { left: 0; top: 0; opacity: 0; transform-origin: 50% 50%; will-change: transform, opacity; }
 #pecah .logo-pecah.hitam { filter: brightness(0); }
 #pecah .logo-pecah.warna { opacity: 0; }
 #pecah .api, #pecah .tulisan { will-change: transform, opacity; }
@@ -166,6 +166,10 @@ footer { margin: 0; }
 #angkasa canvas { position: absolute; }
 #angkasa .keping { will-change: transform, opacity; }
 #angkasa .garis { z-index: 1; }
+#lanjut { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: rgba(9,9,11,.92); }
+#lanjut a { background: #fff; color: #09090b; font-weight: 700; padding: 16px 32px; border-radius: 14px; }
+#lanjut button { width: auto; height: auto; padding: 10px 20px; font-size: .9rem; }
+.pergi .bawah .kerlip { display: none; }
 </style>
 </head>
 <body>
@@ -316,18 +320,23 @@ function bentuk(t, skala) {
   }
   g.closePath();
 }
+var mulaiPudar = 0, waktuApi = 0;
 function nyala(ms) {
-  if (beku) { requestAnimationFrame(nyala); return; }
-  var t = (ms || 0) / 900;
+  var bayang = mulaiPudar ? Math.max(0, 1 - (performance.now() - mulaiPudar) / 600) : 1;
+  if (beku && !bayang) { requestAnimationFrame(nyala); return; }
+  waktuApi = (ms || 0) / 900;
+  gambarApi(waktuApi, bayang);
+  if (!diam) requestAnimationFrame(nyala);
+}
+function gambarApi(t, bayang) {
   g.clearRect(-56, -90, W + 112, H + 130);
-  bentuk(t + 2, 1.5); g.fillStyle = 'rgba(9,9,11,.16)'; g.fill();
-  bentuk(t + 1, 1.28); g.fillStyle = 'rgba(9,9,11,.4)'; g.fill();
+  bentuk(t + 2, 1.5); g.fillStyle = 'rgba(9,9,11,' + .16 * bayang + ')'; g.fill();
+  bentuk(t + 1, 1.28); g.fillStyle = 'rgba(9,9,11,' + .4 * bayang + ')'; g.fill();
   bentuk(t, 1.05); g.fillStyle = '#09090b'; g.fill();
   var R = 16, L = -1, A = -1, K = W + 1, B = H + 1;
   g.beginPath(); g.moveTo(L + R, A);
   g.arcTo(K, A, K, B, R); g.arcTo(K, B, L, B, R); g.arcTo(L, B, L, A, R); g.arcTo(L, A, K, A, R);
   g.closePath(); g.fillStyle = '#fff'; g.fill();
-  if (!diam) requestAnimationFrame(nyala);
 }
 ukur(); addEventListener('resize', ukur);
 nyala();
@@ -440,7 +449,40 @@ efekBintang(tombol, function () {
   function batas(n) { return Math.min(1, Math.max(0, n)); }
   function lunak(n) { n = batas(n); return n < .5 ? 4 * n * n * n : 1 - Math.pow(-2 * n + 2, 3) / 2; }
   function buat(tag, kelas, induk) { var el = document.createElement(tag); el.className = kelas; induk.appendChild(el); return el; }
+  // mendekat: pelan dulu lalu melesat; satu frame maksimal maju 32 ms
+  function dekati(x, y, besar, lama, tiap, selesai) {
+    var waktu = 0, lalu = null;
+    bingkai.style.willChange = 'transform';
+    requestAnimationFrame(function langkah(ms) {
+      if (!sedang) return;
+      if (lalu !== null) waktu += Math.min(32, ms - lalu);
+      lalu = ms;
+      var p = Math.min(1, waktu / lama), e = Math.pow(p, 2.2);
+      var skala = Math.pow(besar, e), maju = (skala - 1) / (besar - 1 || 1);
+      bingkai.style.scale = skala;
+      bingkai.style.translate = x * maju + 'px ' + y * maju + 'px';
+      if (tiap) tiap(e);
+      if (p < 1) requestAnimationFrame(langkah); else selesai();
+    });
+  }
+  var cadang, tunggu, sudahPergi = false;
+  function pergi(url, nama) {
+    if (sudahPergi) return;
+    sudahPergi = true; clearTimeout(cadang);
+    location.assign(url);
+    // kalau halaman masih di sini, beri tombol yang bisa dipencet langsung
+    tunggu = setTimeout(function () {
+      var d = document.createElement('div'); d.id = 'lanjut';
+      var a = document.createElement('a'); a.href = url; a.textContent = 'Buka ' + nama;
+      var t = document.createElement('button'); t.type = 'button'; t.textContent = 'Kembali'; t.onclick = bersih;
+      d.appendChild(a); d.appendChild(t); document.body.appendChild(d);
+    }, 1500);
+  }
   function bersih() {
+    clearTimeout(cadang); clearTimeout(tunggu); sudahPergi = false;
+    var lj = document.getElementById('lanjut'); if (lj) lj.remove();
+    bingkai.classList.remove('pergi'); mulaiPudar = 0;
+    bingkai.style.scale = bingkai.style.translate = '';
     clearTimeout(jeda); sedang = false; beku = false;
     bingkai.style.willChange = ''; bingkai.style.boxShadow = '';
     anim.forEach(function (a) { a.cancel(); }); anim = [];
@@ -504,7 +546,6 @@ efekBintang(tombol, function () {
     g2.beginPath(); g2.moveTo(0, h);
     SOBEK.forEach(function (p) { g2.lineTo(p[0] / 100 * w, y0 + p[1]); });
     g2.lineTo(w, h); g2.closePath(); g2.fillStyle = '#fff'; g2.fill();
-    bintangnya('.bawah .taburan .star', '#09090b');
     teks(satu('footer'));
     g2.strokeStyle = '#3a3a3c'; g2.lineWidth = 3; g2.strokeRect(1.5, 1.5, w - 3, h - 3);
     return k;
@@ -540,12 +581,10 @@ efekBintang(tombol, function () {
     if (sedang) return;
     sedang = true;
     bingkai.style.transition = 'none'; bingkai.style.transform = 'none'; bingkai.style.willChange = 'transform';
-    var mundur = bingkai.animate([{ transform: 'scale(1)' }, { transform: 'scale(.9)' }], { duration: 450, easing: 'ease-in-out', fill: 'forwards' });
-    anim.push(mundur);
-    mundur.onfinish = function () {
+    bingkai.style.transform = 'scale(.78)'; // ukur posisi setelah mundur
     var isi = document.querySelector('.isi'), w = isi.offsetWidth, h = isi.offsetHeight;
     layar = buat('div', '', bingkai); layar.id = 'pecah';
-    layar.style.cssText = 'left:' + isi.offsetLeft + 'px;top:' + isi.offsetTop + 'px;width:' + w + 'px;height:' + h + 'px';
+    layar.style.cssText = 'left:' + isi.offsetLeft + 'px;top:' + isi.offsetTop + 'px;width:' + w + 'px;height:' + h + 'px;opacity:0;';
     var K = Math.min(window.devicePixelRatio || 1, 2);
     var lr = layar.getBoundingClientRect(), z = lr.width / w;
     function letak(el) { var r = el.getBoundingClientRect(); return { x: (r.left - lr.left) / z, y: (r.top - lr.top) / z, w: r.width / z, h: r.height / z }; }
@@ -558,10 +597,12 @@ efekBintang(tombol, function () {
     }
     var putih = buat('canvas', 'retak', layar), px2 = putih.getContext('2d', { alpha: false });
     putih.width = Math.round(w * K); putih.height = Math.round(h * K); px2.scale(K, K);
+    var letak0 = letak(isi.querySelector('footer'));
     function gambarPutih(pudar) {
       px2.fillStyle = '#fff'; px2.fillRect(0, 0, w, h);
       if (pudar >= 1) return;
-      px2.save(); sobek(px2, h); px2.clip(); px2.globalAlpha = 1 - pudar; px2.drawImage(gambarIsi, 0, 0, w, h); px2.restore();
+      px2.save(); px2.globalAlpha = 1 - pudar; px2.strokeStyle = '#3a3a3c'; px2.lineWidth = 3; px2.strokeRect(1.5, 1.5, w - 3, h - 3);
+      var f = letak0; px2.drawImage(gambarIsi, f.x * K, f.y * K, f.w * K, f.h * K, f.x, f.y, f.w, f.h); px2.restore();
     }
     gambarPutih(0);
 
@@ -573,11 +614,11 @@ efekBintang(tombol, function () {
       k.bx = Math.max(0, Math.min.apply(0, xs)); k.by = Math.max(0, Math.min.apply(0, ys));
       k.bw = Math.min(w, Math.max.apply(0, xs)) - k.bx; k.bh = Math.min(h, Math.max.apply(0, ys)) - k.by;
       k.lepas = 1 + (1 - k.y / (y0 + 40)) * .9 + Math.random() * .08;
-      var sudut = Math.atan2(k.y - y0 * .65, k.x - w / 2) + (Math.random() - .5) * .9;
-      var jauh = Math.max(W2, H2) * (.85 + Math.random() * .35);
-      k.dx = Math.cos(sudut) * jauh; k.dy = Math.sin(sudut) * jauh - 30;
-      k.dekat = .4 + Math.random() * 1.6;
-      k.putar = (Math.random() - .5) * 1.8;
+      var sisi = k.x < w / 2 ? -1 : 1;
+      k.dx = sisi * innerWidth * (.7 + Math.random() * .3);
+      k.dy = -innerHeight * (.12 + (1 - k.y / (y0 + 40)) * .4 + Math.random() * .1);
+      k.dekat = .025 + Math.random() * .035;
+      k.putar = sisi * (.3 + Math.random() * .7);
       k.balik = 1 + Math.random() * 2.5;
       if (k.bw <= 0 || k.bh <= 0 || k.by > y0 + 35) return;
       var el = buat('canvas', 'keping', angkasa), gx = el.getContext('2d');
@@ -589,13 +630,13 @@ efekBintang(tombol, function () {
       var ox = (k.x - k.bx) * z, oy = (k.y - k.by) * z, langkah = [];
       el.style.cssText = 'left:' + (lr.left + k.bx * z) + 'px;top:' + (lr.top + k.by * z) + 'px;width:' + k.bw * z + 'px;height:' + k.bh * z + 'px;transform-origin:' + ox + 'px ' + oy + 'px';
       for (var n = 0; n <= 24; n++) {
-        var p = n / 24, maju = p * p * (1.6 - .6 * p), skala = 1 + k.dekat * maju;
+        var p = n / 24, maju = 1 - (1 - p) * (1 - p), skala = 1 + k.dekat * maju;
         langkah.push({
-          transform: 'translate3d(' + k.dx * maju + 'px,' + (k.dy * maju + Math.sin(p * 4 + k.balik) * 8 * p) + 'px,0) rotate(' + k.putar * maju + 'rad) scale(' + skala * Math.cos(k.balik * maju) + ',' + skala + ')',
-          opacity: 1 - batas((p - .85) / .15)
+          transform: 'translate3d(' + k.dx * maju + 'px,' + (k.dy * maju + Math.sin(p * 4 + k.balik) * 8 * p) + 'px,0) rotate(' + k.putar * maju + 'rad) scale(' + skala + ',' + skala + ')',
+          opacity: 1 - batas((p - .25) / .4)
         });
       }
-      anim.push(el.animate(langkah, { duration: 2000, delay: k.lepas * 1000, fill: 'both' }));
+      anim.push(el.animate(langkah, { duration: 1100, delay: k.lepas * 1000, fill: 'both' }));
     });
     var garis = buat('canvas', 'garis', angkasa), x = garis.getContext('2d');
     garis.width = Math.round(w * K); garis.height = Math.round((y0 + 40) * K);
@@ -603,19 +644,29 @@ efekBintang(tombol, function () {
 
     var t0 = letak(tombol), l0 = letak(tombol.querySelector('.sb')), s0 = letak(tombol.querySelector('strong'));
     var api = buat('canvas', 'api', layar);
-    api.width = c.width; api.height = c.height; api.getContext('2d').drawImage(c, 0, 0);
+    api.width = c.width; api.height = c.height; gambarApi(waktuApi, 0); api.getContext('2d').drawImage(c, 0, 0); gambarApi(waktuApi, 1);
+    mulaiPudar = performance.now();
     api.style.cssText = 'left:' + (t0.x - 56) + 'px;top:' + (t0.y - 90) + 'px;width:' + c.style.width + ';height:' + c.style.height;
     var tulisan = buat('strong', 'tulisan', layar); tulisan.textContent = tombol.querySelector('strong').textContent;
     tulisan.style.cssText = 'left:' + s0.x + 'px;top:' + s0.y + 'px';
     // ukuran akhir logo = 70% sisi layar, jadi kiri-kanan ada ruang
     var besar = Math.max(W2 / lr.width, H2 / lr.height) * 1.6;
     var lw = Math.min(W2, H2) * .7 / (z * besar), lh = lw * l0.h / l0.w;
-    var logos = ['hitam', 'warna'].map(function (jenis) {
-      var el = tombol.querySelector('.sb').cloneNode(); el.className = 'logo-pecah ' + jenis; el.style.width = lw + 'px'; layar.appendChild(el); return el;
+    var posisiAwal = 'translate3d(' + (l0.x + l0.w / 2 - lw / 2) + 'px,' + (l0.y + l0.h / 2 - lh / 2) + 'px,0) scale(' + (l0.w / lw) + ')';
+    var logos = ['hitam', 'warna'].map(function (jenis, i) {
+      var el = tombol.querySelector('.sb').cloneNode();
+      el.className = 'logo-pecah ' + jenis;
+      // Tampilkan logo pada posisi aslinya sejak overlay dibuat; jangan tunggu RAF pertama.
+      // Ini mencegah logo menghilang selama jeda sebelum animasi retak berjalan.
+      el.style.cssText = 'left:0;top:0;width:' + lw + 'px;height:' + lh + 'px;opacity:' + (i === 0 ? '1' : '0') + ';transform:' + posisiAwal + ';visibility:visible';
+      layar.appendChild(el);
+      return el;
     });
     beku = true;
 
     var mulai = null, masuk = false, putihPolos = false, habis = false;
+    function bukaDonasi() { pergi(tombol.href, 'Sociabuzz'); }
+    cadang = setTimeout(bukaDonasi, 9500);
     function gambar(ms) {
       if (!layar) return;
       if (mulai === null) mulai = ms;
@@ -640,7 +691,8 @@ efekBintang(tombol, function () {
       }
       var pindah = lunak((t - 1.9) / .8), pudar = 1 - batas((t - 1.9) / .5);
       var dx = (w / 2 - t0.x - t0.w / 2) * pindah, dy = (h / 2 - t0.y - t0.h / 2) * pindah;
-      if (t > 1.9 && !putihPolos) { var hilang = batas((t - 1.9) / .5); gambarPutih(hilang); putihPolos = hilang >= 1; }
+      // Tahan gambar retak lebih lama agar tidak berubah putih sebelum pecahannya bergerak.
+      if (t > 2.75 && !putihPolos) { var hilang = batas((t - 2.75) / .5); gambarPutih(hilang); putihPolos = hilang >= 1; }
       api.style.opacity = tulisan.style.opacity = pudar;
       api.style.transform = tulisan.style.transform = 'translate3d(' + dx + 'px,' + dy + 'px,0)';
       var skalaLogo = (l0.w + (lw - l0.w) * pindah) / lw;
@@ -649,21 +701,40 @@ efekBintang(tombol, function () {
       var warna = batas((t - 2.5) / .4);
       logos[0].style.transform = logos[1].style.transform = geser;
       logos[0].style.opacity = 1 - warna; logos[1].style.opacity = warna;
-      if (t > 3.1 && !masuk) {
+      if (t > 5.05 && !masuk) {
         masuk = true;
         document.documentElement.style.overflow = 'hidden';
         bingkai.style.boxShadow = 'none';
         var r = layar.getBoundingClientRect();
         var geserX = W2 / 2 - r.left - r.width / 2, geserY = H2 / 2 - r.top - r.height / 2;
-        anim.push(bingkai.animate([
-          { transform: 'translate(0px,0px) scale(' + z + ')' },
-          { transform: 'translate(' + geserX + 'px,' + geserY + 'px) scale(' + besar * z + ')' }
-        ], { duration: 1600, easing: 'cubic-bezier(.6,.05,.95,.4)', fill: 'forwards' }));
-        jeda = setTimeout(function () { location.assign(tombol.href); }, 1620);
+        dekati(geserX, geserY, besar, 1400, null, function () { bukaDonasi(); });
       }
-      if (t < 3.6) requestAnimationFrame(gambar);
+      if (t < 6.6) requestAnimationFrame(gambar);
     }
-    requestAnimationFrame(gambar);
+    angkasa.style.opacity = '.001';
+    anim.forEach(function (an) { an.pause(); });
+    var pecahan = anim.slice();
+    bingkai.style.transform = 'none';
+    var mundur = bingkai.animate([{ transform: 'scale(1)' }, { transform: 'scale(.78)' }], { duration: 850, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' });
+    anim.push(mundur);
+    bingkai.classList.add('pergi');
+    document.querySelectorAll('.bawah .taburan').forEach(function (el) {
+      anim.push(el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 600, fill: 'forwards' }));
+    });
+    mundur.onfinish = function () {
+      // Selama zoom menjauh, biarkan halaman asli tetap terlihat utuh.
+      // Overlay retak baru dimunculkan setelah zoom benar-benar selesai.
+      setTimeout(function () {
+        if (!sedang || !layar) return;
+        layar.style.opacity = '1';
+        angkasa.style.opacity = '';
+        // Beri jeda singkat agar zoom selesai dan gambar stabil sebelum retak dimulai.
+        setTimeout(function () {
+          if (!sedang || !layar) return;
+          pecahan.forEach(function (an) { an.play(); });
+          requestAnimationFrame(gambar);
+        }, 420);
+      }, 120);
     };
   });
   var dc = document.getElementById('discord');
@@ -673,6 +744,7 @@ efekBintang(tombol, function () {
     if (sedang) return;
     sedang = true;
     bingkai.style.transition = 'none'; bingkai.style.transform = 'none';
+    cadang = setTimeout(function () { pergi(dc.href, 'Discord'); }, 6000);
     var isi = document.querySelector('.isi'), r = isi.getBoundingClientRect(), f = bingkai.getBoundingClientRect();
     var z = r.width / isi.offsetWidth, P = 'perspective(1200px) ';
     var putar = bingkai.animate([{ transform: P + 'rotateY(0deg)' }, { transform: P + 'rotateY(90deg)' }], { duration: 550, easing: 'ease-in', fill: 'forwards' });
@@ -699,15 +771,16 @@ efekBintang(tombol, function () {
             document.documentElement.style.overflow = 'hidden';
             bingkai.style.boxShadow = 'none';
             var kecil = Math.min(1, Math.min(innerWidth, innerHeight) * .7 / (f.width * .55 * besar));
-            anim.push(logo.animate([{ transform: 'scale(1)' }, { transform: 'scale(' + kecil + ')' }], { duration: 900, easing: halus, fill: 'forwards' }));
-            anim.push(bingkai.animate([{ transform: 'translate(0px,0px) scale(1)' }, { transform: 'translate(' + x + 'px,' + y + 'px) scale(' + besar + ')' }], { duration: 900, easing: halus, fill: 'forwards' }));
-            jeda = setTimeout(function () { location.assign(dc.href); }, 920);
+            dekati(x * z, y * z, besar, 1100, function (e) { logo.style.scale = Math.pow(kecil, e); },
+              function () { pergi(dc.href, 'Discord'); });
           }, 1300);
         }, 500);
       };
     };
   });
   addEventListener('pageshow', bersih);
+  // balik dari aplikasi Discord atau browser: kembalikan halaman
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && sudahPergi) bersih(); });
 })();
 </script>
 </body>
